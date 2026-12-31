@@ -43,6 +43,12 @@ style.textContent = `
   .card-desc { font-size: 13px; color: #bba8ab; }
   .card-sub { font-size: 12px; color: #9c8689; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #2b1216; padding-top: 8px; gap: 6px; }
   .studio-box, .reader-box { background: #120a0c; border: 1px solid #59111b; border-radius: 12px; overflow: hidden; }
+  .studio-tabs { display: flex; background: #0c0608; border-bottom: 1px solid #36161b; }
+  .tab-btn { flex: 1; padding: 12px; background: transparent; border: none; border-bottom: 3px solid transparent; color: #9c8689; font-weight: 800; font-size: 14px; cursor: pointer; letter-spacing: 0.5px; }
+  .tab-btn:hover { color: #fff; background: rgba(255, 30, 56, 0.08); }
+  .tab-btn.active { color: #fff; border-bottom-color: #ff1e38; background: #1c0b0e; }
+  .app-link-bar { background: #0d0709; border-bottom: 1px solid #36161b; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .app-link-code { font-family: monospace; font-size: 13px; color: #38bdf8; background: #050304; border: 1px solid #2e1519; padding: 7px 10px; border-radius: 6px; word-break: break-all; flex: 1; min-width: 200px; }
   .studio-top, .reader-top { background: #1c0b0e; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid #36161b; }
   .studio-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px; }
   .editors-col { display: flex; flex-direction: column; gap: 10px; }
@@ -71,6 +77,7 @@ style.textContent = `
   .textarea-box { min-height: 100px; resize: vertical; }
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px; }
   .modal-card { background: #140c0e; border: 2px solid #ff1e38; border-radius: 12px; padding: 20px; width: 100%; max-width: 430px; text-align: center; display: flex; flex-direction: column; gap: 10px; max-height: 92vh; overflow-y: auto; }
+  .standalone-bar { position: fixed; bottom: 12px; right: 12px; z-index: 9999; background: rgba(15, 6, 8, 0.9); border: 1px solid #ff1e38; border-radius: 8px; padding: 6px 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; }
   @media (max-width: 820px) { .studio-grid { grid-template-columns: 1fr; } }
 `;
 document.head.appendChild(style);
@@ -84,6 +91,23 @@ function sDel(k) { delete mem[k]; try { localStorage.removeItem(k); } catch (e) 
 let currentUser = sGet("hs_active_user", "");
 let soundOn = true;
 let audioCtx = null;
+
+function slugifyAppName(raw) {
+  const clean = (raw || "untitled-app").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return clean || "untitled-app";
+}
+
+function getBaseSiteUrl() {
+  return window.location.origin + window.location.pathname;
+}
+
+function buildAppRoutePath(slug) {
+  return "horror.studios/" + slug + "/";
+}
+
+function buildFullShareableUrl(slug) {
+  return getBaseSiteUrl() + "#" + buildAppRoutePath(slug);
+}
 
 function viewerKey() {
   if (currentUser) return "u:" + currentUser.toLowerCase();
@@ -277,8 +301,8 @@ function needAuth(cb) { if (currentUser) cb(); else renderAuth(true, "Sign in fi
 const nav = el("nav", "navbar");
 const nLeft = el("div", "nav-group");
 const logo = el("div", "logo", "👁️ HORROR STUDIOS");
-logo.onclick = () => renderFeed();
-const bFeed = el("button", "btn", "Feed"); bFeed.onclick = () => renderFeed();
+logo.onclick = () => { history.replaceState(null, "", getBaseSiteUrl()); renderFeed(); };
+const bFeed = el("button", "btn", "Feed"); bFeed.onclick = () => { history.replaceState(null, "", getBaseSiteUrl()); renderFeed(); };
 const bStudio = el("button", "btn", "Code Studio"); bStudio.onclick = () => needAuth(() => renderStudio());
 const bPost = el("button", "btn", "+ Post"); bPost.onclick = () => needAuth(() => openPostModal());
 const bMine = el("button", "btn", "My Creations"); bMine.onclick = () => needAuth(() => renderMine());
@@ -308,6 +332,80 @@ function refreshNav() {
     authSlot.appendChild(si);
   }
 }
+
+function renderStandaloneApp(slug) {
+  const items = getItems();
+  const appItem = items.find((x) => x.kind === "code" && x.appSlug === slug);
+
+  nav.style.display = "none";
+  main.style.maxWidth = "100%";
+  main.style.margin = "0";
+  main.style.padding = "0";
+  main.innerHTML = "";
+
+  if (!appItem) {
+    nav.style.display = "flex";
+    main.style.maxWidth = "1100px";
+    main.style.margin = "22px auto";
+    main.style.padding = "0 16px";
+    const empty = el("div", "empty-box", "No web app found at " + buildAppRoutePath(slug) + ".");
+    const back = el("button", "btn btn-red", "Return to Horror Studios");
+    back.style.marginTop = "14px";
+    back.onclick = () => { history.replaceState(null, "", getBaseSiteUrl()); renderFeed(); };
+    empty.append(document.createElement("br"), back);
+    main.appendChild(empty);
+    return;
+  }
+
+  document.title = appItem.title + " — Horror Studios";
+  const fullFrame = document.createElement("iframe");
+  fullFrame.style.width = "100vw";
+  fullFrame.style.height = "100vh";
+  fullFrame.style.border = "none";
+  fullFrame.style.display = "block";
+  fullFrame.setAttribute("sandbox", "allow-scripts allow-modals");
+  fullFrame.src = runDoc(appItem.html, appItem.css, appItem.js);
+  main.appendChild(fullFrame);
+
+  const badgeBar = el("div", "standalone-bar");
+  const label = el("span", "", "👁️ " + buildAppRoutePath(slug));
+  label.style.color = "#ff8090";
+  label.style.fontWeight = "700";
+  const exitBtn = el("button", "btn", "Horror Studios");
+  exitBtn.style.padding = "4px 8px";
+  exitBtn.style.fontSize = "11px";
+  exitBtn.onclick = () => {
+    document.title = "Horror Studios";
+    nav.style.display = "flex";
+    main.style.maxWidth = "1100px";
+    main.style.margin = "22px auto";
+    main.style.padding = "0 16px";
+    history.replaceState(null, "", getBaseSiteUrl());
+    renderFeed();
+  };
+  badgeBar.append(label, exitBtn);
+  main.appendChild(badgeBar);
+}
+
+function checkRoute() {
+  const hash = window.location.hash.replace(/^#/, "");
+  if (hash.startsWith("horror.studios/")) {
+    const slug = hash.replace(/^horror\.studios\//, "").replace(/\/+$/, "");
+    if (slug) {
+      renderStandaloneApp(slug);
+      return true;
+    }
+  }
+  nav.style.display = "flex";
+  main.style.maxWidth = "1100px";
+  main.style.margin = "22px auto";
+  main.style.padding = "0 16px";
+  return false;
+}
+
+window.addEventListener("hashchange", () => {
+  if (!checkRoute()) renderFeed();
+});
 
 function renderVerifyCodeScreen(pendingUser) {
   main.innerHTML = "";
@@ -424,21 +522,77 @@ function renderStudio(item, editingPub) {
   if (!currentUser) return renderAuth(true, "Sign in to open Code Studio.");
   main.innerHTML = "";
   let thumb = item && item.image ? item.image : "";
+  let studioMode = item && item.isWebApp ? "webapp" : "game";
 
   const box = el("div", "studio-box");
+
+  const tabsBar = el("div", "studio-tabs");
+  const tabGame = el("button", "tab-btn" + (studioMode === "game" ? " active" : ""), "🎮 Studio Game");
+  const tabWebApp = el("button", "tab-btn" + (studioMode === "webapp" ? " active" : ""), "🌐 Standalone Web App");
+  tabsBar.append(tabGame, tabWebApp);
+
+  const linkBar = el("div", "app-link-bar");
+  linkBar.style.display = studioMode === "webapp" ? "flex" : "none";
+  const linkDisplay = el("div", "app-link-code");
+  const copyLinkBtn = el("button", "btn", "📋 Copy Link");
+  const openAppBtn = el("button", "btn btn-green", "↗ Open App");
+  linkBar.append(linkDisplay, copyLinkBtn, openAppBtn);
+
   const top = el("div", "studio-top");
   const left = el("div"); left.style.display = "flex"; left.style.flexDirection = "column"; left.style.gap = "8px"; left.style.flex = "1"; left.style.minWidth = "230px";
-  const tIn = el("input", "input-box"); tIn.placeholder = "Project Title"; tIn.value = item ? item.title : "";
+  const tIn = el("input", "input-box");
+  tIn.placeholder = studioMode === "webapp" ? "Web App Name (e.g. Haunted Tracker)" : "Game Title";
+  tIn.value = item ? item.title : "";
   left.append(tIn, createThumbWidget(thumb, (v) => { thumb = v; }));
+
+  function updateLinkPreview() {
+    const slug = slugifyAppName(tIn.value);
+    linkDisplay.textContent = "horror.studios/" + slug + "/  (" + buildFullShareableUrl(slug) + ")";
+  }
+  updateLinkPreview();
+  tIn.addEventListener("input", updateLinkPreview);
+
+  copyLinkBtn.onclick = () => {
+    const slug = slugifyAppName(tIn.value);
+    const fullUrl = buildFullShareableUrl(slug);
+    if (navigator.clipboard) navigator.clipboard.writeText(fullUrl);
+    msg(stMsg, "Copied link: " + fullUrl, true);
+  };
+
+  openAppBtn.onclick = () => {
+    const slug = slugifyAppName(tIn.value);
+    const list = getItems();
+    const exists = list.find((x) => x.kind === "code" && x.appSlug === slug);
+    if (!exists) {
+      msg(stMsg, "Click 'Publish Web App' first so your link goes live!", false);
+      return;
+    }
+    window.location.hash = buildAppRoutePath(slug);
+  };
 
   const acts = el("div", "nav-group");
   const bPlay = el("button", "btn btn-green", "▶");
   const bPause = el("button", "btn btn-amber", "⏸");
   const bSave = el("button", "btn", "💾 Save Draft");
-  const bPub = el("button", "btn btn-red", editingPub ? "✓ Save Changes" : "✓ Publish App");
+  const bPub = el("button", "btn btn-red", editingPub ? "✓ Save Changes" : (studioMode === "webapp" ? "✓ Publish Web App" : "✓ Publish Game"));
   bPub.style.padding = "7px 14px";
   acts.append(bPlay, bPause, bSave, bPub);
   top.append(left, acts);
+
+  function switchTab(newMode) {
+    studioMode = newMode;
+    tabGame.className = "tab-btn" + (studioMode === "game" ? " active" : "");
+    tabWebApp.className = "tab-btn" + (studioMode === "webapp" ? " active" : "");
+    linkBar.style.display = studioMode === "webapp" ? "flex" : "none";
+    tIn.placeholder = studioMode === "webapp" ? "Web App Name (e.g. Haunted Tracker)" : "Game Title";
+    if (!editingPub) {
+      bPub.textContent = studioMode === "webapp" ? "✓ Publish Web App" : "✓ Publish Game";
+    }
+    updateLinkPreview();
+  }
+
+  tabGame.onclick = () => switchTab("game");
+  tabWebApp.onclick = () => switchTab("webapp");
 
   const stMsg = el("div", "msg-banner"); stMsg.style.margin = "10px 16px 0 16px";
   const grid = el("div", "studio-grid");
@@ -464,25 +618,64 @@ function renderStudio(item, editingPub) {
 
   bSave.onclick = () => {
     const title = tIn.value.trim() || "Untitled Horror App";
-    saveDraft({ id: Date.now(), title, image: thumb, html: hBox.value, css: cBox.value, js: jBox.value });
+    saveDraft({ id: Date.now(), title, isWebApp: studioMode === "webapp", image: thumb, html: hBox.value, css: cBox.value, js: jBox.value });
     msg(stMsg, "Saved draft!", true);
   };
 
   bPub.onclick = () => {
     const title = tIn.value.trim() || "Untitled Horror App";
+    const isWebApp = studioMode === "webapp";
+    const slug = slugifyAppName(title);
     const list = getItems();
+
+    if (isWebApp) {
+      const taken = list.find((x) => x.kind === "code" && x.appSlug === slug && (!item || x.id !== item.id));
+      if (taken) {
+        return msg(stMsg, "The link horror.studios/" + slug + "/ is already taken! Pick a different app name.", false);
+      }
+    }
+
     if (editingPub && item) {
       const f = list.find((x) => x.id === item.id);
-      if (f) { f.title = title; f.image = thumb; f.html = hBox.value; f.css = cBox.value; f.js = jBox.value; }
-      saveItems(list); renderMine();
+      if (f) {
+        f.title = title;
+        f.isWebApp = isWebApp;
+        f.appSlug = isWebApp ? slug : "";
+        f.image = thumb;
+        f.html = hBox.value;
+        f.css = cBox.value;
+        f.js = jBox.value;
+      }
+      saveItems(list);
+      renderMine();
     } else {
-      list.unshift({ id: Date.now(), kind: "code", title, image: thumb, author: currentUser, html: hBox.value, css: cBox.value, js: jBox.value, scaredBy: [], viewedBy: [], favoritedBy: [], comments: [] });
-      saveItems(list); renderFeed();
+      list.unshift({
+        id: Date.now(),
+        kind: "code",
+        isWebApp: isWebApp,
+        appSlug: isWebApp ? slug : "",
+        title: title,
+        image: thumb,
+        author: currentUser,
+        html: hBox.value,
+        css: cBox.value,
+        js: jBox.value,
+        scaredBy: [],
+        viewedBy: [],
+        favoritedBy: [],
+        comments: []
+      });
+      saveItems(list);
+      if (isWebApp) {
+        msg(stMsg, "Published! Your standalone link is ready: " + buildFullShareableUrl(slug), true);
+      } else {
+        renderFeed();
+      }
     }
   };
 
   grid.append(cols, pCol);
-  box.append(top, stMsg, grid);
+  box.append(tabsBar, linkBar, top, stMsg, grid);
   main.appendChild(box);
 
   const drafts = getDrafts();
@@ -499,7 +692,7 @@ function renderStudio(item, editingPub) {
         const img = document.createElement("img"); img.className = "card-thumb-img"; img.src = d.image;
         banner.appendChild(img);
       } else {
-        banner.textContent = "⚡ " + d.title;
+        banner.textContent = (d.isWebApp ? "🌐 " : "⚡ ") + d.title;
       }
       const info = el("div", "card-info");
       info.append(el("div", "card-title", d.title), el("div", "card-sub", "Click to load into Code Studio"));
@@ -551,14 +744,17 @@ function makeCard(it, canEdit) {
     const img = document.createElement("img"); img.className = "card-thumb-img"; img.src = it.image;
     ban.appendChild(img);
   } else {
-    ban.appendChild(el("span", "", (isCode ? "⚡ " : "👁️ ") + it.title));
+    ban.appendChild(el("span", "", (it.isWebApp ? "🌐 " : isCode ? "⚡ " : "👁️ ") + it.title));
   }
-  ban.appendChild(el("span", "type-badge", isCode ? "APP" : "POST"));
+  const badgeLabel = it.isWebApp ? "WEB APP" : (isCode ? "GAME" : "POST");
+  ban.appendChild(el("span", "type-badge", badgeLabel));
 
   const info = el("div", "card-info");
-  const desc = isCode
-    ? "👁️ " + it.viewedBy.length + " views • ⭐ " + it.favoritedBy.length + " • 💬 " + it.comments.length
-    : (it.body.length > 80 ? it.body.slice(0, 80) + "..." : it.body);
+  const desc = it.isWebApp
+    ? "🔗 horror.studios/" + it.appSlug + "/"
+    : isCode
+      ? "👁️ " + it.viewedBy.length + " views • ⭐ " + it.favoritedBy.length + " • 💬 " + it.comments.length
+      : (it.body.length > 80 ? it.body.slice(0, 80) + "..." : it.body);
 
   const sub = el("div", "card-sub");
   if (canEdit) {
@@ -581,7 +777,13 @@ function makeCard(it, canEdit) {
 
   info.append(el("div", "card-title", it.title), el("div", "card-desc", desc), sub);
   card.append(ban, info);
-  card.onclick = () => renderView(it.id);
+  card.onclick = () => {
+    if (it.isWebApp && it.appSlug) {
+      window.location.hash = buildAppRoutePath(it.appSlug);
+    } else {
+      renderView(it.id);
+    }
+  };
   return card;
 }
 
@@ -590,14 +792,14 @@ function renderMine() {
   main.innerHTML = "";
   const top = el("div", "reader-top"); top.style.marginBottom = "18px"; top.style.borderRadius = "10px"; top.style.border = "1px solid #59111b";
   const btns = el("div", "nav-group");
-  const b1 = el("button", "btn btn-red", "⚡ New Game"); b1.style.padding = "7px 14px"; b1.onclick = () => renderStudio();
+  const b1 = el("button", "btn btn-red", "⚡ New Game / App"); b1.style.padding = "7px 14px"; b1.onclick = () => renderStudio();
   const b2 = el("button", "btn", "+ New Post"); b2.onclick = () => openPostModal(null, renderMine);
   btns.append(b1, b2);
   top.append(el("h2", "", "🩸 MY CREATIONS (@" + currentUser + ")"), btns);
   main.appendChild(top);
 
   const mine = getItems().filter((x) => x.author && x.author.toLowerCase() === currentUser.toLowerCase());
-  if (!mine.length) { main.appendChild(el("div", "empty-box", "No games or posts yet.")); return; }
+  if (!mine.length) { main.appendChild(el("div", "empty-box", "No games, web apps, or posts yet.")); return; }
   const g = el("div", "grid");
   mine.forEach((it) => g.appendChild(makeCard(it, true)));
   main.appendChild(g);
@@ -610,7 +812,7 @@ function renderFeed() {
   const b1 = el("button", "btn btn-red", "⚡ Open Code Studio"); b1.onclick = () => needAuth(() => renderStudio());
   const b2 = el("button", "btn", "+ Write Horror Post"); b2.style.padding = "10px 18px"; b2.onclick = () => needAuth(() => openPostModal());
   row.append(b1, b2);
-  hero.append(el("h1", "", currentUser ? "WELCOME BACK, @" + currentUser.toUpperCase() : "HORROR STUDIOS"), el("p", "", "Build horror web games in Code Studio or share dark stories with the community."), row);
+  hero.append(el("h1", "", currentUser ? "WELCOME BACK, @" + currentUser.toUpperCase() : "HORROR STUDIOS"), el("p", "", "Build horror web games or standalone web apps in Code Studio, or share dark stories with the community."), row);
   main.appendChild(hero);
   main.appendChild(el("div", "section-title", "🩸 Community Creations & Posts"));
 
@@ -645,6 +847,11 @@ function renderView(id) {
     const pBtn = el("button", "btn btn-green", "▶");
     const sBtn = el("button", "btn btn-amber", "⏸");
     right.append(pBtn, sBtn);
+    if (it.isWebApp && it.appSlug) {
+      const fullBtn = el("button", "btn", "🌐 Fullscreen");
+      fullBtn.onclick = () => { window.location.hash = buildAppRoutePath(it.appSlug); };
+      right.appendChild(fullBtn);
+    }
     if (currentUser && it.author.toLowerCase() === currentUser.toLowerCase()) {
       const ed = el("button", "btn", "✏️ Edit"); ed.onclick = () => renderStudio(it, true); right.appendChild(ed);
     }
@@ -731,4 +938,6 @@ function renderView(id) {
 }
 
 refreshNav();
-renderFeed();
+if (!checkRoute()) {
+  renderFeed();
+}
