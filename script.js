@@ -288,12 +288,12 @@ function createThumbWidget(initImg, onChange) {
 }
 
 function pausedDoc() {
-  return URL.createObjectURL(new Blob(["<!DOCTYPE html><html><head><meta charset='UTF-8'></head><body style='margin:0;background:#070506;color:#ff4d61;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh'><h2>⏸ PAUSED — Press ▶ to Play</h2></body></html>"], { type: "text/html;charset=utf-8" }));
+  return URL.createObjectURL(new Blob(["\uFEFF", "<!DOCTYPE html><html><head><meta charset='UTF-8'></head><body style='margin:0;background:#070506;color:#ff4d61;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh'><h2>⏸ PAUSED — Press ▶ to Play</h2></body></html>"], { type: "text/html;charset=utf-8" }));
 }
 
 function runDoc(h, c, j) {
   const errScript = "window.onerror=function(m){const d=document.createElement('div');d.style.color='#ff4d61';d.textContent='Error: '+m;document.body.appendChild(d);};";
-  return URL.createObjectURL(new Blob(["<!DOCTYPE html><html><head><meta charset='UTF-8'><style>body{color:#fff;font-family:sans-serif}" + c + "</style></head><body>" + h + "<script>" + errScript + "\n" + j + "<\/script></body></html>"], { type: "text/html;charset=utf-8" }));
+  return URL.createObjectURL(new Blob(["\uFEFF", "<!DOCTYPE html><html><head><meta charset='UTF-8'><style>body{color:#fff;font-family:sans-serif}" + c + "</style></head><body>" + h + "<script>" + errScript + "\n" + j + "<\/script></body></html>"], { type: "text/html;charset=utf-8" }));
 }
 
 function needAuth(cb) { if (currentUser) cb(); else renderAuth(true, "Sign in first."); }
