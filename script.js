@@ -35,8 +35,9 @@ style.textContent = `
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
   .card { background: #160d10; border: 1px solid #36161b; border-radius: 10px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
   .card:hover { border-color: #ff1e38; }
-  .card-banner { height: 130px; background: radial-gradient(circle, #42040b, #0a0506); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 900; color: #ff3b52; padding: 12px; text-align: center; position: relative; }
-  .type-badge { position: absolute; top: 8px; right: 8px; background: #8b0000; border: 1px solid #ff4d61; color: #fff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 4px; }
+  .card-banner { height: 145px; background: radial-gradient(circle, #42040b, #0a0506); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 900; color: #ff3b52; padding: 12px; text-align: center; position: relative; overflow: hidden; }
+  .card-thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .type-badge { position: absolute; top: 8px; right: 8px; background: #8b0000; border: 1px solid #ff4d61; color: #fff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 4px; z-index: 2; }
   .card-info { padding: 12px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
   .card-title { font-weight: 800; font-size: 16px; }
   .card-desc { font-size: 13px; color: #bba8ab; }
@@ -51,6 +52,13 @@ style.textContent = `
   .lang-css { color: #38bdf8; }
   .lang-js { color: #4ade80; }
   .preview-frame { width: 100%; min-height: 430px; background: #000; border: 2px solid #8b0000; border-radius: 8px; }
+  .thumb-widget { display: flex; flex-direction: column; gap: 8px; background: #090506; border: 1px dashed #591c23; padding: 9px; border-radius: 8px; width: 100%; }
+  .thumb-top-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .crop-box { display: none; flex-direction: column; gap: 8px; background: #12090b; border: 1px solid #3f181e; border-radius: 6px; padding: 8px; }
+  .crop-canvas { width: 100%; max-width: 260px; aspect-ratio: 16 / 9; border-radius: 6px; border: 1px solid #ff1e38; background: #000; margin: 0 auto; display: block; }
+  .crop-sliders { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; font-size: 11px; color: #bba8ab; text-align: center; }
+  .crop-sliders input[type="range"] { width: 100%; accent-color: #ff1e38; }
+  .post-cover-img { width: 100%; max-height: 300px; object-fit: cover; border-bottom: 1px solid #36161b; display: block; }
   .reader-body { padding: 20px; line-height: 1.6; font-size: 15px; color: #e8dadc; white-space: pre-wrap; }
   .stats-bar { background: #170b0e; border-top: 1px solid #36161b; border-bottom: 1px solid #36161b; padding: 10px 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .stat-pill { font-size: 13px; font-weight: 800; background: #090506; border: 1px solid #3f181e; padding: 6px 10px; border-radius: 6px; }
@@ -62,7 +70,7 @@ style.textContent = `
   .input-box, .textarea-box { background: #090506; border: 1px solid #591c23; color: #fff; padding: 9px 11px; border-radius: 6px; font-size: 14px; width: 100%; }
   .textarea-box { min-height: 100px; resize: vertical; }
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px; }
-  .modal-card { background: #140c0e; border: 2px solid #ff1e38; border-radius: 12px; padding: 20px; width: 100%; max-width: 420px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+  .modal-card { background: #140c0e; border: 2px solid #ff1e38; border-radius: 12px; padding: 20px; width: 100%; max-width: 430px; text-align: center; display: flex; flex-direction: column; gap: 10px; max-height: 92vh; overflow-y: auto; }
   @media (max-width: 820px) { .studio-grid { grid-template-columns: 1fr; } }
 `;
 document.head.appendChild(style);
@@ -120,7 +128,7 @@ async function sendRealVerificationEmail(toEmail, username, code) {
     }
     return { ok: true, reason: "sent" };
   } catch (e) {
-    return { ok: false, reason: "Blocked by Code.org preview or offline — open your live hosted link to send emails." };
+    return { ok: false, reason: "Network error — check your internet connection." };
   }
 }
 
@@ -172,6 +180,87 @@ function makePasswordInput(placeholderText) {
   };
   wrap.append(inp, toggle);
   return { wrap, inp };
+}
+
+function createThumbWidget(initImg, onChange) {
+  let data = initImg || "";
+  let imgObj = null, zoom = 1, ox = 0, oy = 0;
+
+  const wrap = el("div", "thumb-widget");
+  const top = el("div", "thumb-top-bar");
+
+  const fileIn = document.createElement("input");
+  fileIn.type = "file"; fileIn.accept = "image/*"; fileIn.style.display = "none";
+
+  const upBtn = el("button", "btn", data ? "Replace Image" : "Upload Thumbnail");
+  upBtn.type = "button";
+
+  const clearBtn = el("button", "btn", "Remove");
+  clearBtn.type = "button";
+  clearBtn.style.display = data ? "inline-block" : "none";
+
+  top.append(fileIn, upBtn, clearBtn);
+
+  const cropBox = el("div", "crop-box");
+  const cvs = document.createElement("canvas");
+  cvs.className = "crop-canvas"; cvs.width = 480; cvs.height = 270;
+  const ctx = cvs.getContext("2d");
+
+  const sliders = el("div", "crop-sliders");
+  const zIn = document.createElement("input"); zIn.type = "range"; zIn.min = "1"; zIn.max = "2.5"; zIn.step = "0.05"; zIn.value = "1";
+  const xIn = document.createElement("input"); xIn.type = "range"; xIn.min = "-100"; xIn.max = "100"; xIn.value = "0";
+  const yIn = document.createElement("input"); yIn.type = "range"; yIn.min = "-100"; yIn.max = "100"; yIn.value = "0";
+
+  const zD = el("div"); zD.append(el("div", "", "Zoom"), zIn);
+  const xD = el("div"); xD.append(el("div", "", "Left/Right"), xIn);
+  const yD = el("div"); yD.append(el("div", "", "Up/Down"), yIn);
+  sliders.append(zD, xD, yD);
+  cropBox.append(cvs, sliders);
+
+  function drawCrop() {
+    if (!imgObj) return;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cvs.width, cvs.height);
+    const sc = Math.max(cvs.width / imgObj.width, cvs.height / imgObj.height);
+    const dw = imgObj.width * sc * zoom, dh = imgObj.height * sc * zoom;
+    const dx = (cvs.width - dw) / 2 + (ox / 100) * Math.max(0, (dw - cvs.width) / 2);
+    const dy = (cvs.height - dh) / 2 + (oy / 100) * Math.max(0, (dh - cvs.height) / 2);
+    ctx.drawImage(imgObj, dx, dy, dw, dh);
+    data = cvs.toDataURL("image/jpeg", 0.72);
+    onChange(data);
+  }
+
+  function loadSrc(src) {
+    const im = new Image();
+    im.onload = () => {
+      imgObj = im; zoom = 1; ox = 0; oy = 0; zIn.value = "1"; xIn.value = "0"; yIn.value = "0";
+      cropBox.style.display = "flex"; upBtn.textContent = "Replace Image"; clearBtn.style.display = "inline-block";
+      drawCrop();
+    };
+    im.src = src;
+  }
+
+  if (data) loadSrc(data);
+
+  zIn.oninput = () => { zoom = parseFloat(zIn.value); drawCrop(); };
+  xIn.oninput = () => { ox = parseFloat(xIn.value); drawCrop(); };
+  yIn.oninput = () => { oy = parseFloat(yIn.value); drawCrop(); };
+  upBtn.onclick = () => fileIn.click();
+
+  fileIn.onchange = () => {
+    if (!fileIn.files || !fileIn.files[0]) return;
+    const r = new FileReader();
+    r.onload = (e) => loadSrc(e.target.result);
+    r.readAsDataURL(fileIn.files[0]);
+  };
+
+  clearBtn.onclick = () => {
+    data = ""; imgObj = null; fileIn.value = "";
+    cropBox.style.display = "none"; upBtn.textContent = "Upload Thumbnail"; clearBtn.style.display = "none";
+    onChange("");
+  };
+
+  wrap.append(top, cropBox);
+  return wrap;
 }
 
 function pausedDoc() {
@@ -334,10 +423,13 @@ function renderAuth(isSignIn, note) {
 function renderStudio(item, editingPub) {
   if (!currentUser) return renderAuth(true, "Sign in to open Code Studio.");
   main.innerHTML = "";
+  let thumb = item && item.image ? item.image : "";
 
   const box = el("div", "studio-box");
   const top = el("div", "studio-top");
-  const tIn = el("input", "input-box"); tIn.style.maxWidth = "250px"; tIn.placeholder = "Project Title"; tIn.value = item ? item.title : "";
+  const left = el("div"); left.style.display = "flex"; left.style.flexDirection = "column"; left.style.gap = "8px"; left.style.flex = "1"; left.style.minWidth = "230px";
+  const tIn = el("input", "input-box"); tIn.placeholder = "Project Title"; tIn.value = item ? item.title : "";
+  left.append(tIn, createThumbWidget(thumb, (v) => { thumb = v; }));
 
   const acts = el("div", "nav-group");
   const bPlay = el("button", "btn btn-green", "▶");
@@ -346,7 +438,7 @@ function renderStudio(item, editingPub) {
   const bPub = el("button", "btn btn-red", editingPub ? "✓ Save Changes" : "✓ Publish App");
   bPub.style.padding = "7px 14px";
   acts.append(bPlay, bPause, bSave, bPub);
-  top.append(tIn, acts);
+  top.append(left, acts);
 
   const stMsg = el("div", "msg-banner"); stMsg.style.margin = "10px 16px 0 16px";
   const grid = el("div", "studio-grid");
@@ -372,7 +464,7 @@ function renderStudio(item, editingPub) {
 
   bSave.onclick = () => {
     const title = tIn.value.trim() || "Untitled Horror App";
-    saveDraft({ id: Date.now(), title, html: hBox.value, css: cBox.value, js: jBox.value });
+    saveDraft({ id: Date.now(), title, image: thumb, html: hBox.value, css: cBox.value, js: jBox.value });
     msg(stMsg, "Saved draft!", true);
   };
 
@@ -381,10 +473,10 @@ function renderStudio(item, editingPub) {
     const list = getItems();
     if (editingPub && item) {
       const f = list.find((x) => x.id === item.id);
-      if (f) { f.title = title; f.html = hBox.value; f.css = cBox.value; f.js = jBox.value; }
+      if (f) { f.title = title; f.image = thumb; f.html = hBox.value; f.css = cBox.value; f.js = jBox.value; }
       saveItems(list); renderMine();
     } else {
-      list.unshift({ id: Date.now(), kind: "code", title, author: currentUser, html: hBox.value, css: cBox.value, js: jBox.value, scaredBy: [], viewedBy: [], favoritedBy: [], comments: [] });
+      list.unshift({ id: Date.now(), kind: "code", title, image: thumb, author: currentUser, html: hBox.value, css: cBox.value, js: jBox.value, scaredBy: [], viewedBy: [], favoritedBy: [], comments: [] });
       saveItems(list); renderFeed();
     }
   };
@@ -402,7 +494,13 @@ function renderStudio(item, editingPub) {
     const draftGrid = el("div", "grid");
     drafts.forEach((d) => {
       const card = el("div", "card");
-      const banner = el("div", "card-banner", "⚡ " + d.title);
+      const banner = el("div", "card-banner");
+      if (d.image) {
+        const img = document.createElement("img"); img.className = "card-thumb-img"; img.src = d.image;
+        banner.appendChild(img);
+      } else {
+        banner.textContent = "⚡ " + d.title;
+      }
       const info = el("div", "card-info");
       info.append(el("div", "card-title", d.title), el("div", "card-sub", "Click to load into Code Studio"));
       card.append(banner, info);
@@ -417,6 +515,7 @@ function renderStudio(item, editingPub) {
 
 function openPostModal(post, cb) {
   if (!currentUser) return renderAuth(true, "Sign in to post.");
+  let thumb = post && post.image ? post.image : "";
   const ov = el("div", "modal-overlay");
   const card = el("div", "modal-card");
   const banner = el("div", "msg-banner");
@@ -430,16 +529,16 @@ function openPostModal(post, cb) {
     const list = getItems();
     if (post) {
       const f = list.find((x) => x.id === post.id);
-      if (f) { f.title = title; f.body = body; }
+      if (f) { f.title = title; f.image = thumb; f.body = body; }
     } else {
-      list.unshift({ id: Date.now(), kind: "post", title, body, author: currentUser, scaredBy: [], viewedBy: [], favoritedBy: [], comments: [] });
+      list.unshift({ id: Date.now(), kind: "post", title, image: thumb, body, author: currentUser, scaredBy: [], viewedBy: [], favoritedBy: [], comments: [] });
     }
     saveItems(list); ov.remove();
     if (cb) cb(); else renderFeed();
   };
 
   const can = el("button", "btn", "Cancel"); can.onclick = () => ov.remove();
-  card.append(el("h2", "", post ? "EDIT POST" : "NEW POST"), banner, tIn, bIn, pub, can);
+  card.append(el("h2", "", post ? "EDIT POST" : "NEW POST"), banner, tIn, createThumbWidget(thumb, (v) => { thumb = v; }), bIn, pub, can);
   ov.appendChild(card); document.body.appendChild(ov);
 }
 
@@ -447,7 +546,13 @@ function makeCard(it, canEdit) {
   norm(it);
   const card = el("div", "card");
   const isCode = it.kind === "code";
-  const ban = el("div", "card-banner", (isCode ? "⚡ " : "👁️ ") + it.title);
+  const ban = el("div", "card-banner");
+  if (it.image) {
+    const img = document.createElement("img"); img.className = "card-thumb-img"; img.src = it.image;
+    ban.appendChild(img);
+  } else {
+    ban.appendChild(el("span", "", (isCode ? "⚡ " : "👁️ ") + it.title));
+  }
   ban.appendChild(el("span", "type-badge", isCode ? "APP" : "POST"));
 
   const info = el("div", "card-info");
@@ -567,6 +672,7 @@ function renderView(id) {
     right.appendChild(bk);
     top.append(left, right);
     box.appendChild(top);
+    if (it.image) { const im = document.createElement("img"); im.className = "post-cover-img"; im.src = it.image; box.appendChild(im); }
     box.appendChild(el("div", "reader-body", it.body));
   }
 
